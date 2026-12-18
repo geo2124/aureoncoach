@@ -38,6 +38,9 @@ interface FormulaScorecardViewProps {
   practiceFocusItems: PracticeFocusItem[];
   onSendToNextPractice: (item: Omit<PracticeFocusItem, 'id' | 'addedAt'>) => void;
   onReplayOnCourt: (id: string) => void;
+  customFormulas?: CustomFormula[];
+  onAddCustomFormula?: (formula: CustomFormula) => void;
+  onDeleteCustomFormula?: (customId: string) => void;
 }
 
 const CUSTOM_FORMULAS_KEY = 'aureon_custom_formulas_v1';
@@ -72,8 +75,11 @@ export const FormulaScorecardView: React.FC<FormulaScorecardViewProps> = ({
   practiceFocusItems,
   onSendToNextPractice,
   onReplayOnCourt,
+  customFormulas: controlledFormulas,
+  onAddCustomFormula,
+  onDeleteCustomFormula,
 }) => {
-  const [customFormulas, setCustomFormulas] = useState<CustomFormula[]>(() => {
+  const [localFormulas, setLocalFormulas] = useState<CustomFormula[]>(() => {
     try {
       const saved = localStorage.getItem(CUSTOM_FORMULAS_KEY);
       if (saved) return JSON.parse(saved) as CustomFormula[];
@@ -84,12 +90,15 @@ export const FormulaScorecardView: React.FC<FormulaScorecardViewProps> = ({
   });
 
   useEffect(() => {
+    if (controlledFormulas !== undefined) return;
     try {
-      localStorage.setItem(CUSTOM_FORMULAS_KEY, JSON.stringify(customFormulas));
+      localStorage.setItem(CUSTOM_FORMULAS_KEY, JSON.stringify(localFormulas));
     } catch {
       // Ignore storage write errors
     }
-  }, [customFormulas]);
+  }, [localFormulas, controlledFormulas]);
+
+  const customFormulas = controlledFormulas ?? localFormulas;
 
   const [builderOpen, setBuilderOpen] = useState<boolean>(false);
   const [drawerKpi, setDrawerKpi] = useState<ExecutiveKpiResult | null>(null);
@@ -160,13 +169,21 @@ export const FormulaScorecardView: React.FC<FormulaScorecardViewProps> = ({
       createdAt: new Date().toISOString(),
     };
 
-    setCustomFormulas((prev) => [newFormula, ...prev]);
+    if (onAddCustomFormula) {
+      onAddCustomFormula(newFormula);
+    } else {
+      setLocalFormulas((prev) => [newFormula, ...prev]);
+    }
     setTitle('');
     setBuilderOpen(false);
   };
 
   const handleDeleteFormula = (customId: string) => {
-    setCustomFormulas((prev) => prev.filter((f) => f.id !== customId));
+    if (onDeleteCustomFormula) {
+      onDeleteCustomFormula(customId);
+    } else {
+      setLocalFormulas((prev) => prev.filter((f) => f.id !== customId));
+    }
     if (drawerKpi?.customId === customId) setDrawerKpi(null);
   };
 

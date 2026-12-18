@@ -29,13 +29,286 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isWorkspaceOwner(wsId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(wsId)) &&
+        get(/databases/$(database)/documents/workspaces/$(wsId)).data.ownerId == request.auth.uid;
+    }
+
     function isTeamOwner(teamId) {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/teams/$(teamId)) &&
         get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == request.auth.uid;
     }
 
-    // ---- Entity Validation Blueprints (No existing() or diff() inside!) ----
+    // ---- Validation Blueprints (No existing() or diff() inside!) ----
+    function isValidCoachProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'coachRole', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'coachRole', 'createdAt', 'updatedAt']) &&
+        data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.coachRole in ['Head Coach', 'Assistant', 'Video Coordinator'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'team_account_id', 'name', 'code', 'primaryColor',
+          'secondaryColor', 'coachName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'team_account_id', 'name', 'code', 'primaryColor',
+          'secondaryColor', 'coachName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 8 && data.code.matches('^[A-Z0-9]+$') &&
+        data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 16 &&
+        data.secondaryColor is string && data.secondaryColor.size() >= 4 && data.secondaryColor.size() <= 16 &&
+        data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspacePossession(data) {
+      return data.keys().hasAll([
+          'ownerId', 'team_account_id', 'id', 'source_pos_id', 'period',
+          'game_clock_ms', 'shot_clock_ms', 'offense_team', 'detected_set',
+          'ai_suggested_set', 'defensive_coverage', 'ball_handler_id',
+          'drive_direction', 'outcome', 'points', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'team_account_id', 'id', 'source_pos_id', 'period',
+          'game_clock_ms', 'shot_clock_ms', 'offense_team', 'detected_set',
+          'ai_suggested_set', 'defensive_coverage', 'ball_handler_id',
+          'drive_direction', 'outcome', 'points', 'hedge_distance_m',
+          'confidence_pct', 'action_types', 'video_url', 'video_id',
+          'video_start_sec', 'video_end_sec', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.source_pos_id is string && data.source_pos_id.size() >= 1 && data.source_pos_id.size() <= 64 && data.source_pos_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.period is number && data.period >= 1 && data.period <= 6 &&
+        data.game_clock_ms is number && data.game_clock_ms >= 0 && data.game_clock_ms <= 900000 &&
+        data.shot_clock_ms is number && data.shot_clock_ms >= 0 && data.shot_clock_ms <= 24000 &&
+        data.offense_team in ['OUR', 'OPP'] &&
+        data.detected_set is string && data.detected_set.size() >= 1 && data.detected_set.size() <= 64 &&
+        data.ai_suggested_set is string && data.ai_suggested_set.size() >= 1 && data.ai_suggested_set.size() <= 120 &&
+        data.defensive_coverage in ['Hard_Hedge', 'Drop', 'Switch', 'ICE', 'Blitz'] &&
+        data.ball_handler_id is string && data.ball_handler_id.size() >= 1 && data.ball_handler_id.size() <= 32 && data.ball_handler_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.drive_direction in ['Left', 'Right', 'Middle', 'None'] &&
+        data.outcome in ['Made_2PT', 'Missed_2PT', 'Made_3PT', 'Missed_3PT', 'Turnover', 'Foul'] &&
+        data.points is number && data.points >= 0 && data.points <= 4 &&
+        (!('hedge_distance_m' in data) || (data.hedge_distance_m is number && data.hedge_distance_m >= 0 && data.hedge_distance_m <= 35)) &&
+        (!('confidence_pct' in data) || (data.confidence_pct is number && data.confidence_pct >= 0 && data.confidence_pct <= 100)) &&
+        (!('action_types' in data) || (data.action_types is list && data.action_types.size() <= 8 && (data.action_types.size() == 0 || (data.action_types[0] is string && data.action_types[0].size() <= 40)))) &&
+        (!('video_url' in data) || (data.video_url is string && data.video_url.size() <= 300)) &&
+        (!('video_id' in data) || (data.video_id is string && data.video_id.size() <= 32)) &&
+        (!('video_start_sec' in data) || (data.video_start_sec is number && data.video_start_sec >= 0 && data.video_start_sec <= 86400)) &&
+        (!('video_end_sec' in data) || (data.video_end_sec is number && data.video_end_sec >= 0 && data.video_end_sec <= 86400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerStats(stats) {
+      return stats is map &&
+        stats.keys().hasAll(['ppg', 'fgPct', 'threePct', 'ftPct', 'ast', 'tov']) &&
+        stats.keys().hasOnly(['ppg', 'fgPct', 'threePct', 'ftPct', 'ast', 'tov']) &&
+        stats.ppg is number && stats.ppg >= 0 && stats.ppg <= 100 &&
+        stats.fgPct is number && stats.fgPct >= 0 && stats.fgPct <= 100 &&
+        stats.threePct is number && stats.threePct >= 0 && stats.threePct <= 100 &&
+        stats.ftPct is number && stats.ftPct >= 0 && stats.ftPct <= 100 &&
+        stats.ast is number && stats.ast >= 0 && stats.ast <= 40 &&
+        stats.tov is number && stats.tov >= 0 && stats.tov <= 40;
+    }
+
+    function isValidRosterPlayer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'team_account_id', 'id', 'squadId', 'number', 'name',
+          'primaryPosition', 'heightCm', 'dominantHand', 'stats', 'tags',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'team_account_id', 'id', 'squadId', 'linkedTrackingId',
+          'number', 'name', 'primaryPosition', 'secondaryPosition', 'heightCm',
+          'dominantHand', 'photoDataUrl', 'stats', 'tags', 'scoutingNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.squadId is string && data.squadId.size() >= 1 && data.squadId.size() <= 64 && data.squadId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        (!('linkedTrackingId' in data) || (data.linkedTrackingId is string && data.linkedTrackingId.size() <= 32)) &&
+        data.number is number && data.number >= 0 && data.number <= 99 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.primaryPosition is string && data.primaryPosition.size() >= 1 && data.primaryPosition.size() <= 16 &&
+        (!('secondaryPosition' in data) || (data.secondaryPosition is string && data.secondaryPosition.size() <= 16)) &&
+        data.heightCm is number && data.heightCm >= 140 && data.heightCm <= 250 &&
+        data.dominantHand in ['Right', 'Left', 'Ambidextrous'] &&
+        (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 150000)) &&
+        isValidPlayerStats(data.stats) &&
+        data.tags is list && data.tags.size() <= 10 &&
+        (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 32)) &&
+        (!('scoutingNote' in data) || (data.scoutingNote is string && data.scoutingNote.size() <= 600)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHeadCoachMap(hc) {
+      return hc is map &&
+        hc.keys().hasAll([
+          'name', 'systemStyle', 'atoFavorites', 'slobBlobSets', 'fullCourtPressPct',
+          'zoneVsManTriggers', 'timeoutThreshold', 'foulUpThreeRule', 'endOfGameStyle'
+        ]) &&
+        hc.keys().hasOnly([
+          'name', 'photoDataUrl', 'systemStyle', 'atoFavorites', 'slobBlobSets',
+          'fullCourtPressPct', 'zoneVsManTriggers', 'timeoutThreshold',
+          'foulUpThreeRule', 'endOfGameStyle'
+        ]) &&
+        hc.name is string && hc.name.size() >= 1 && hc.name.size() <= 80 &&
+        (!('photoDataUrl' in hc) || (hc.photoDataUrl is string && hc.photoDataUrl.size() <= 150000)) &&
+        hc.systemStyle is string && hc.systemStyle.size() <= 160 &&
+        hc.atoFavorites is list && hc.atoFavorites.size() <= 15 &&
+        (hc.atoFavorites.size() == 0 || hc.atoFavorites[0] is map) &&
+        hc.slobBlobSets is list && hc.slobBlobSets.size() <= 15 &&
+        (hc.slobBlobSets.size() == 0 || hc.slobBlobSets[0] is map) &&
+        hc.fullCourtPressPct is number && hc.fullCourtPressPct >= 0 && hc.fullCourtPressPct <= 100 &&
+        hc.zoneVsManTriggers is string && hc.zoneVsManTriggers.size() <= 400 &&
+        hc.timeoutThreshold is string && hc.timeoutThreshold.size() <= 400 &&
+        hc.foulUpThreeRule is string && hc.foulUpThreeRule.size() <= 400 &&
+        hc.endOfGameStyle is string && hc.endOfGameStyle.size() <= 400;
+    }
+
+    function isValidOpponentCoachProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'team_account_id', 'id', 'name', 'code', 'primaryColor',
+          'headCoach', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'team_account_id', 'id', 'name', 'code', 'primaryColor',
+          'city', 'headCoach', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 8 &&
+        data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 16 &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 60)) &&
+        isValidHeadCoachMap(data.headCoach) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRepoFolder(data) {
+      return data.keys().hasAll(['ownerId', 'team_account_id', 'id', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'team_account_id', 'id', 'name', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRepoBin(data) {
+      return data.keys().hasAll(['ownerId', 'team_account_id', 'id', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'team_account_id', 'id', 'folder_id', 'name', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        (!('folder_id' in data) || data.folder_id == null || (data.folder_id is string && data.folder_id.size() <= 64)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRepoBinClip(data) {
+      return data.keys().hasAll([
+          'ownerId', 'team_account_id', 'id', 'bin_id', 'possession_id', 'note',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'team_account_id', 'id', 'bin_id', 'possession_id', 'note',
+          'diagramTitle', 'freezeTimeMs', 'annotations', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.bin_id is string && data.bin_id.size() >= 1 && data.bin_id.size() <= 64 && data.bin_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.possession_id is string && data.possession_id.size() >= 1 && data.possession_id.size() <= 64 && data.possession_id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.note is string && data.note.size() <= 1000 &&
+        (!('diagramTitle' in data) || (data.diagramTitle is string && data.diagramTitle.size() <= 120)) &&
+        (!('freezeTimeMs' in data) || (data.freezeTimeMs is number && data.freezeTimeMs >= 0 && data.freezeTimeMs <= 600000)) &&
+        (!('annotations' in data) || (data.annotations is list && data.annotations.size() <= 30 && (data.annotations.size() == 0 || data.annotations[0] is map))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomFormula(data) {
+      return data.keys().hasAll([
+          'ownerId', 'team_account_id', 'id', 'title', 'team', 'playerId',
+          'setFilter', 'coverageFilter', 'metric', 'redThreshold',
+          'alertDirection', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'team_account_id', 'id', 'title', 'team', 'playerId',
+          'setFilter', 'coverageFilter', 'metric', 'redThreshold',
+          'alertDirection', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.team in ['OUR', 'OPP'] &&
+        data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 64 &&
+        data.setFilter is string && data.setFilter.size() >= 1 && data.setFilter.size() <= 64 &&
+        data.coverageFilter in ['ALL', 'Hard_Hedge', 'Drop', 'Switch', 'ICE', 'Blitz'] &&
+        data.metric in ['PPP', 'FG%', 'Count', 'Turnover %'] &&
+        data.redThreshold is number && data.redThreshold >= -1000 && data.redThreshold <= 10000 &&
+        data.alertDirection in ['above', 'below'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPositionThresholds(t) {
+      return t is map &&
+        t.keys().hasAll(['ftRedMax', 'ftEmeraldMin', 'threeRedMax', 'threeEmeraldMin', 'fgRedMax', 'fgEmeraldMin']) &&
+        t.keys().hasOnly(['ftRedMax', 'ftEmeraldMin', 'threeRedMax', 'threeEmeraldMin', 'fgRedMax', 'fgEmeraldMin']) &&
+        t.ftRedMax is number && t.ftRedMax >= 0 && t.ftRedMax <= 100 &&
+        t.ftEmeraldMin is number && t.ftEmeraldMin >= 0 && t.ftEmeraldMin <= 100 &&
+        t.threeRedMax is number && t.threeRedMax >= 0 && t.threeRedMax <= 100 &&
+        t.threeEmeraldMin is number && t.threeEmeraldMin >= 0 && t.threeEmeraldMin <= 100 &&
+        t.fgRedMax is number && t.fgRedMax >= 0 && t.fgRedMax <= 100 &&
+        t.fgEmeraldMin is number && t.fgEmeraldMin >= 0 && t.fgEmeraldMin <= 100;
+    }
+
+    function isValidCustomPosition(data) {
+      return data.keys().hasAll([
+          'ownerId', 'team_account_id', 'id', 'code', 'name', 'baseArchetype',
+          'isSystem', 'thresholds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'team_account_id', 'id', 'code', 'name', 'baseArchetype',
+          'isSystem', 'thresholds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.team_account_id is string && isValidId(data.team_account_id) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 8 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 48 &&
+        data.baseArchetype in ['PG', 'SG', 'SF', 'PF', 'C'] &&
+        data.isSystem is bool &&
+        isValidPositionThresholds(data.thresholds) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Legacy Entity Validation Blueprints
     function isValidTeam(data) {
       return data.keys().hasAll(['ownerId', 'name', 'code', 'createdAt']) &&
         data.keys().hasOnly(['ownerId', 'name', 'code', 'createdAt']) &&
@@ -45,7 +318,7 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    function isValidPossession(data) {
+    function isValidLegacyPossession(data) {
       return data.keys().hasAll([
           'ownerId', 'teamId', 'team_account_id', 'id', 'source_pos_id', 'period',
           'game_clock_ms', 'shot_clock_ms', 'offense_team', 'detected_set',
@@ -91,12 +364,370 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    // ---- Health Check Sentinel (read-only) ----
+    // ---- Health Check Sentinel ----
     match /test/connection {
       allow get: if false;
     }
 
-    // ---- Multi-Tenant Team Workspaces ----
+    // ---- Isolated Coach Profiles (PII Protected) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidCoachProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidCoachProfile(incoming()) &&
+        userId == request.auth.uid &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'coachRole', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- Multi-Tenant SaaS Workspaces (workspaces/{team_account_id}/*) ----
+    match /workspaces/{team_account_id} {
+      allow get: if isSignedIn() && isValidId(team_account_id) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(team_account_id) &&
+        isValidWorkspace(incoming()) &&
+        incoming().team_account_id == team_account_id &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(team_account_id) &&
+        isValidWorkspace(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().team_account_id == existing().team_account_id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'code', 'primaryColor', 'secondaryColor', 'coachName', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(team_account_id) &&
+        existing().ownerId == request.auth.uid;
+
+      // 1. Real-time Possessions Subcollection
+      match /possessions/{possessionId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(possessionId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(possessionId) &&
+          isValidWorkspacePossession(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == possessionId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(possessionId) &&
+          isValidWorkspacePossession(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'detected_set', 'defensive_coverage', 'action_types', 'video_url',
+            'video_id', 'video_start_sec', 'video_end_sec', 'confidence_pct', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(possessionId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+
+      // 2. Client & Opponent Rosters Subcollection
+      match /rosters/{playerId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(playerId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(playerId) &&
+          isValidRosterPlayer(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == playerId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(playerId) &&
+          isValidRosterPlayer(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'squadId', 'linkedTrackingId', 'number', 'name', 'primaryPosition',
+            'secondaryPosition', 'heightCm', 'dominantHand', 'photoDataUrl',
+            'stats', 'tags', 'scoutingNote', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(playerId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+
+      // 3. Opponent Head Coach Tendency Profiles Subcollection
+      match /coachProfiles/{opponentId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(opponentId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(opponentId) &&
+          isValidOpponentCoachProfile(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == opponentId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(opponentId) &&
+          isValidOpponentCoachProfile(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'code', 'primaryColor', 'city', 'headCoach', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(opponentId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+
+      // 4. Repository Folders Subcollection
+      match /folders/{folderId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(folderId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(folderId) &&
+          isValidRepoFolder(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == folderId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(folderId) &&
+          isValidRepoFolder(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(folderId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+
+      // 5. Repository Bins Subcollection
+      match /bins/{binId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(binId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(binId) &&
+          isValidRepoBin(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == binId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(binId) &&
+          isValidRepoBin(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'folder_id', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(binId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+
+      // 6. Repository Bin Clip Assignments Subcollection
+      match /binClips/{clipId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(clipId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(clipId) &&
+          isValidRepoBinClip(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == clipId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(clipId) &&
+          isValidRepoBinClip(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'note', 'diagramTitle', 'freezeTimeMs', 'annotations', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(clipId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+
+      // 7. Custom Scorecard Formulas Subcollection
+      match /formulas/{formulaId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(formulaId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(formulaId) &&
+          isValidCustomFormula(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == formulaId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(formulaId) &&
+          isValidCustomFormula(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'team', 'playerId', 'setFilter', 'coverageFilter',
+            'metric', 'redThreshold', 'alertDirection', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(formulaId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+
+      // 8. Custom Position Archetypes Subcollection
+      match /customPositions/{positionId} {
+        allow get: if isSignedIn() && isValidId(team_account_id) && isValidId(positionId) &&
+          existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isWorkspaceOwner(team_account_id);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(positionId) &&
+          isValidCustomPosition(incoming()) &&
+          incoming().team_account_id == team_account_id &&
+          incoming().id == positionId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(positionId) &&
+          isValidCustomPosition(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().team_account_id == existing().team_account_id &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(team_account_id) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'code', 'name', 'baseArchetype', 'thresholds', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(team_account_id) &&
+          isValidId(positionId) &&
+          existing().ownerId == request.auth.uid &&
+          isWorkspaceOwner(team_account_id);
+      }
+    }
+
+    // ---- Legacy Multi-Tenant Team Workspaces (Retained for Backward Compatibility) ----
     match /teams/{teamId} {
       allow get: if isSignedIn() && isValidId(teamId) && existing().ownerId == request.auth.uid;
       allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
@@ -117,17 +748,15 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      // ---- Logged Possessions Subcollection (Master Gate) ----
       match /possessions/{possessionId} {
         allow get: if isSignedIn() && isValidId(teamId) && isValidId(possessionId) &&
           existing().ownerId == request.auth.uid && isTeamOwner(teamId);
-
         allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isTeamOwner(teamId);
 
         allow create: if isVerifiedUser() &&
           isValidId(teamId) &&
           isValidId(possessionId) &&
-          isValidPossession(incoming()) &&
+          isValidLegacyPossession(incoming()) &&
           incoming().teamId == teamId &&
           incoming().id == possessionId &&
           incoming().createdAt == request.time &&
@@ -136,7 +765,7 @@ service cloud.firestore {
         allow update: if isVerifiedUser() &&
           isValidId(teamId) &&
           isValidId(possessionId) &&
-          isValidPossession(incoming()) &&
+          isValidLegacyPossession(incoming()) &&
           existing().ownerId == request.auth.uid &&
           incoming().ownerId == existing().ownerId &&
           incoming().teamId == existing().teamId &&
@@ -153,11 +782,9 @@ service cloud.firestore {
           isTeamOwner(teamId);
       }
 
-      // ---- Scouting Clip Notes Subcollection (Master Gate) ----
       match /clipNotes/{noteId} {
         allow get: if isSignedIn() && isValidId(teamId) && isValidId(noteId) &&
           existing().ownerId == request.auth.uid && isTeamOwner(teamId);
-
         allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isTeamOwner(teamId);
 
         allow create: if isVerifiedUser() &&

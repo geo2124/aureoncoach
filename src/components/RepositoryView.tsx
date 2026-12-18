@@ -15,6 +15,8 @@ import {
   Download,
   Video,
   Loader2,
+  Smartphone,
+  Link2,
 } from 'lucide-react';
 import {
   Possession,
@@ -31,9 +33,13 @@ import {
   getPlayerById,
 } from '../utils/analytics';
 import { exportBinSummaryPdf } from '../utils/pdfExport';
+import { buildPlayerPortalUrl } from '../utils/portal';
 import { exportPossessionMp4 } from '../utils/clipExport';
 import { useTheme } from '../context/ThemeContext';
+import { useBridge } from '../context/BridgeContext';
+import { formatVideoTimestamp, hasVideoTimestamp } from '../utils/youtube';
 import { FibaCourtSimulator } from './FibaCourtSimulator';
+import { FilmPlaylistModal } from './FilmPlaylistModal';
 
 interface RepositoryViewProps {
   teamAccount: TeamAccount;
@@ -49,6 +55,7 @@ interface RepositoryViewProps {
   onDeleteBin: (id: string) => void;
   onUpdateClipNote: (clipItemId: string, note: string) => void;
   onRemoveClipFromBin: (clipItemId: string) => void;
+  onPreviewBinPortal?: (bin: RepoBin) => void;
 }
 
 export const RepositoryView: React.FC<RepositoryViewProps> = ({
@@ -65,8 +72,10 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
   onDeleteBin,
   onUpdateClipNote,
   onRemoveClipFromBin,
+  onPreviewBinPortal,
 }) => {
   const { theme } = useTheme();
+  const { requestClipDownload, downloadingClipId } = useBridge();
   const [selectedBinId, setSelectedBinId] = useState<string>(bins[0]?.id ?? '');
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
   const [isAddingFolder, setIsAddingFolder] = useState<boolean>(false);
@@ -84,8 +93,10 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
   // Playback / playlist state
   const [activeClipIdx, setActiveClipIdx] = useState<number>(0);
   const [isPlaylistPlaying, setIsPlaylistPlaying] = useState<boolean>(false);
+  const [isFilmPlaylistOpen, setIsFilmPlaylistOpen] = useState<boolean>(false);
   const [exportingClipId, setExportingClipId] = useState<string | null>(null);
   const [exportToast, setExportToast] = useState<string | null>(null);
+  const [copiedBinId, setCopiedBinId] = useState<string | null>(null);
 
   const possessionsMap = useMemo(() => {
     const map = new Map<string, Possession>();
@@ -108,6 +119,11 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
       .map((item) => ({ item, pos: possessionsMap.get(item.possession_id) }))
       .filter((entry): entry is { item: RepoClipItem; pos: Possession } => Boolean(entry.pos));
   }, [binItems, possessionsMap]);
+
+  const binVideoClips = useMemo(
+    () => resolvedBinPossessions.map((entry) => entry.pos).filter(hasVideoTimestamp),
+    [resolvedBinPossessions]
+  );
 
   const safeIdx =
     resolvedBinPossessions.length > 0
@@ -191,6 +207,29 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
       items: binItems,
       possessionsMap,
     });
+  };
+
+  const handleCopyBinPortalLink = async () => {
+    if (!activeBin) return;
+    const url = buildPlayerPortalUrl({ teamId: teamAccount.id, binId: activeBin.id });
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = url;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+    } catch {
+      // Ignore clipboard permission errors
+    }
+    setCopiedBinId(activeBin.id);
+    window.setTimeout(() => {
+      setCopiedBinId((cur) => (cur === activeBin.id ? null : cur));
+    }, 2200);
   };
 
   const handleExportClip = async (pos: Possession, item?: RepoClipItem) => {
@@ -659,28 +698,79 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={toggleBinPlaylist}
-                    disabled={resolvedBinPossessions.length === 0}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer ${
-                      isPlaylistPlaying
-                        ? 'bg-[#DC2626] dark:bg-[#EF4444] text-white hover:bg-[#b91c1c] dark:hover:bg-[#dc2626]'
-                        : 'bg-[#C59B27] dark:bg-[#D4AF37] text-[#0E0F12] hover:bg-[#B48A1E] dark:hover:bg-[#F3D06B]'
-                    }`}
-                  >
-                    {isPlaylistPlaying ? (
-                      <>
-                        <Square className="w-3 h-3 fill-current" />
-                        Stop Bin Playlist
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3 fill-current" />
-                        Play Bin Playlist
-                      </>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onPreviewBinPortal && (
+                      <button
+                        type="button"
+                        onClick={() => onPreviewBinPortal(activeBin)}
+                        title="Preview this bin as a read-only mobile Player Portal"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 dark:bg-[#0E0F12] border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-neutral-200 hover:border-[#B48A1E] dark:hover:border-[#D4AF37]/50 hover:text-[#9A7214] dark:hover:text-[#F3D06B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Smartphone className="w-3.5 h-3.5" />
+                        Preview Portal
+                      </button>
                     )}
-                  </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyBinPortalLink()}
+                      title="Copy shareable Player Portal link for this bin"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        copiedBinId === activeBin.id
+                          ? 'bg-emerald-50 dark:bg-[#10B981]/15 border-emerald-300 dark:border-[#10B981]/40 text-[#059669] dark:text-[#10B981]'
+                          : 'bg-slate-50 dark:bg-[#0E0F12] border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-neutral-200 hover:border-[#B48A1E] dark:hover:border-[#D4AF37]/50 hover:text-[#9A7214] dark:hover:text-[#F3D06B]'
+                      }`}
+                    >
+                      {copiedBinId === activeBin.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          Copied Link!
+                        </>
+                      ) : (
+                        <>
+                          <Link2 className="w-3.5 h-3.5" />
+                          Copy Player Link
+                        </>
+                      )}
+                    </button>
+
+                    {binVideoClips.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsPlaylistPlaying(false);
+                          setIsFilmPlaylistOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-[#10B981]/15 border border-[#059669]/35 dark:border-[#10B981]/35 text-[#059669] dark:text-[#10B981] hover:bg-[#059669] dark:hover:bg-[#10B981] hover:text-white dark:hover:text-[#0E0F12] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        Watch Film Playlist ({binVideoClips.length})
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={toggleBinPlaylist}
+                      disabled={resolvedBinPossessions.length === 0}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer ${
+                        isPlaylistPlaying
+                          ? 'bg-[#DC2626] dark:bg-[#EF4444] text-white hover:bg-[#b91c1c] dark:hover:bg-[#dc2626]'
+                          : 'bg-[#C59B27] dark:bg-[#D4AF37] text-[#0E0F12] hover:bg-[#B48A1E] dark:hover:bg-[#F3D06B]'
+                      }`}
+                    >
+                      {isPlaylistPlaying ? (
+                        <>
+                          <Square className="w-3 h-3 fill-current" />
+                          Stop Bin Playlist
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3 fill-current" />
+                          Play Bin Playlist
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 {resolvedBinPossessions.length === 0 ? (
@@ -715,6 +805,20 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
                               <span className="font-mono font-bold text-[#9A7214] dark:text-[#F3D06B]">
                                 {pos.id}
                               </span>
+                              {hasVideoTimestamp(pos) && (
+                                <span
+                                  title="Real YouTube clip window"
+                                  className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#10B981]/15 border border-[#059669]/30 dark:border-[#10B981]/30 text-[10px] font-mono font-semibold text-[#059669] dark:text-[#10B981]"
+                                >
+                                  {formatVideoTimestamp(pos.video_start_sec)}–
+                                  {formatVideoTimestamp(
+                                    typeof pos.video_end_sec === 'number' &&
+                                      pos.video_end_sec > pos.video_start_sec
+                                      ? pos.video_end_sec
+                                      : pos.video_start_sec + 12
+                                  )}
+                                </span>
+                              )}
                               {item.annotations && item.annotations.length > 0 && (
                                 <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-[#D4AF37]/15 border border-[#B48A1E]/40 dark:border-[#D4AF37]/40 text-[10px] font-mono font-semibold text-[#9A7214] dark:text-[#F3D06B]">
                                   Diagram ({item.annotations.length})
@@ -767,13 +871,40 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
 
                               <button
                                 type="button"
-                                onClick={() => void handleExportClip(pos, item)}
-                                disabled={Boolean(exportingClipId)}
-                                title="Connect Local Bridge for Raw Arena MP4"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-50 dark:bg-[#0E0F12] border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-neutral-300 hover:border-[#B48A1E]/50 dark:hover:border-[#D4AF37]/50 hover:text-slate-900 dark:hover:text-white disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                onClick={() => {
+                                  if (hasVideoTimestamp(pos)) {
+                                    void requestClipDownload(pos, teamAccount.code);
+                                  } else {
+                                    void handleExportClip(pos, item);
+                                  }
+                                }}
+                                disabled={
+                                  hasVideoTimestamp(pos)
+                                    ? downloadingClipId === pos.id
+                                    : Boolean(exportingClipId)
+                                }
+                                title={
+                                  hasVideoTimestamp(pos)
+                                    ? 'Download Video MP4 (Local Bridge / yt-dlp command)'
+                                    : 'Download 2D Fallback MP4 (tag YouTube film in Live Game for raw video)'
+                                }
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border disabled:opacity-50 whitespace-nowrap cursor-pointer ${
+                                  hasVideoTimestamp(pos)
+                                    ? 'bg-emerald-50 dark:bg-[#10B981]/15 border-[#059669]/35 dark:border-[#10B981]/35 text-[#059669] dark:text-[#10B981] hover:bg-[#059669] dark:hover:bg-[#10B981] hover:text-white dark:hover:text-[#0E0F12]'
+                                    : 'bg-slate-50 dark:bg-[#0E0F12] border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-neutral-300 hover:border-[#B48A1E]/50 dark:hover:border-[#D4AF37]/50 hover:text-slate-900 dark:hover:text-white'
+                                }`}
                               >
-                                <Video className="w-3 h-3" />
-                                Download Video MP4
+                                {downloadingClipId === pos.id ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                    Exporting...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Video className="w-3 h-3" />
+                                    Download Video MP4
+                                  </>
+                                )}
                               </button>
 
                               <button
@@ -805,6 +936,15 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
           )}
         </div>
       </div>
+
+      <FilmPlaylistModal
+        isOpen={isFilmPlaylistOpen && binVideoClips.length > 0}
+        onClose={() => setIsFilmPlaylistOpen(false)}
+        title={activeBin ? `${activeBin.name} — Film Playlist` : 'Bin Film Playlist'}
+        subtitle={`${teamAccount.name} · Auto-playing ${binVideoClips.length} real YouTube clips`}
+        clips={binVideoClips}
+        teamAccount={teamAccount}
+      />
     </div>
   );
 };

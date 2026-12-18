@@ -11,6 +11,8 @@ import {
   Check,
   Shield,
   FileDown,
+  Smartphone,
+  Link2,
 } from 'lucide-react';
 import {
   BasePositionArchetype,
@@ -33,6 +35,7 @@ import {
 } from '../utils/benchmarks';
 import { computeActionExplorer } from '../utils/analytics';
 import { exportGamePlanPacketPdf } from '../utils/pdfExport';
+import { buildPlayerPortalUrl } from '../utils/portal';
 import { PlayerProfileModal } from './PlayerProfileModal';
 import { HeadCoachProfiler } from './HeadCoachProfiler';
 
@@ -56,6 +59,7 @@ interface TeamsCoachingViewProps {
   onUpdateOpponentCoach: (opponentId: string, coach: HeadCoachProfile) => void;
   onViewPlayerClips: (player: TeamPlayerProfile) => void;
   onJumpToSetClips: (setFilter: string, coverageFilter?: DefensiveCoverage) => void;
+  onPreviewPlayerPortal?: (player: TeamPlayerProfile) => void;
 }
 
 const OPP_COLORS = ['#6366F1', '#0EA5E9', '#EC4899', '#F59E0B', '#10B981', '#8B5CF6'];
@@ -81,12 +85,14 @@ export const TeamsCoachingView: React.FC<TeamsCoachingViewProps> = ({
   onUpdateOpponentCoach,
   onViewPlayerClips,
   onJumpToSetClips,
+  onPreviewPlayerPortal,
 }) => {
   const [subView, setSubView] = useState<'roster' | 'coach'>('roster');
   const [selectedSquadId, setSelectedSquadId] = useState<string>(opponents[0]?.id ?? 'CLIENT');
   const [selectedCoachOppId, setSelectedCoachOppId] = useState<string>(opponents[0]?.id ?? '');
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [showPositionManager, setShowPositionManager] = useState<boolean>(false);
+  const [copiedPortalPlayerId, setCopiedPortalPlayerId] = useState<string | null>(null);
 
   // New / Edit Custom Position form state
   const [newPosName, setNewPosName] = useState<string>('');
@@ -164,6 +170,28 @@ export const TeamsCoachingView: React.FC<TeamsCoachingViewProps> = ({
       positions,
       topOpponentActions,
     });
+  };
+
+  const handleCopyPlayerPortalLink = async (player: TeamPlayerProfile) => {
+    const url = buildPlayerPortalUrl({ teamId: teamAccount.id, playerId: player.id });
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = url;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+    } catch {
+      // Fallback still gives confirmation if iframe restricts clipboard
+    }
+    setCopiedPortalPlayerId(player.id);
+    window.setTimeout(() => {
+      setCopiedPortalPlayerId((cur) => (cur === player.id ? null : cur));
+    }, 2200);
   };
 
   const handleCreateOpponentSubmit = (e: React.FormEvent) => {
@@ -872,14 +900,54 @@ export const TeamsCoachingView: React.FC<TeamsCoachingViewProps> = ({
                       )}
                     </div>
 
-                    <div className="pt-2.5 border-t border-slate-200 dark:border-white/[0.06] flex items-center justify-end">
+                    <div className="pt-2.5 border-t border-slate-200 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                      {player.squadId !== 'CLIENT' ? (
+                        <div className="flex items-center gap-1.5">
+                          {onPreviewPlayerPortal && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewPlayerPortal(player)}
+                              title="Preview Mobile Player Portal"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-50 dark:bg-[#0E0F12] border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-neutral-200 hover:border-[#B48A1E] dark:hover:border-[#D4AF37]/50 hover:text-[#9A7214] dark:hover:text-[#F3D06B] transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <Smartphone className="w-3.5 h-3.5" />
+                              Preview Portal
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyPlayerPortalLink(player)}
+                            title="Copy shareable read-only player portal URL"
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                              copiedPortalPlayerId === player.id
+                                ? 'bg-emerald-50 dark:bg-[#10B981]/15 border-emerald-300 dark:border-[#10B981]/40 text-[#059669] dark:text-[#10B981]'
+                                : 'bg-slate-50 dark:bg-[#0E0F12] border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-neutral-200 hover:border-[#B48A1E] dark:hover:border-[#D4AF37]/50 hover:text-[#9A7214] dark:hover:text-[#F3D06B]'
+                            }`}
+                          >
+                            {copiedPortalPlayerId === player.id ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                Copied!
+                              </>
+                            ) : (
+                              <>
+                                <Link2 className="w-3.5 h-3.5" />
+                                Copy Link
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      ) : (
+                        <span />
+                      )}
+
                       <button
                         type="button"
                         onClick={() => onViewPlayerClips(player)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-[#D4AF37]/15 border border-[#B48A1E]/45 dark:border-[#D4AF37]/45 text-[#9A7214] dark:text-[#F3D06B] hover:bg-[#C59B27] dark:hover:bg-[#D4AF37] hover:text-[#0E0F12] transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Film className="w-3.5 h-3.5" />
-                        View Player Clips
+                        View Clips
                       </button>
                     </div>
                   </article>

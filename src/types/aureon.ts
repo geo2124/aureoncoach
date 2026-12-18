@@ -35,6 +35,21 @@ export interface TeamAccount {
   createdAt: string;
 }
 
+export type CoachRole = 'Head Coach' | 'Assistant' | 'Video Coordinator';
+
+export const ALL_COACH_ROLES: CoachRole[] = [
+  'Head Coach',
+  'Assistant',
+  'Video Coordinator',
+];
+
+export interface CoachProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  coachRole: CoachRole;
+}
+
 export interface PossessionAction {
   type: string;
   start_ms: number;
@@ -71,7 +86,22 @@ export interface Possession {
   hedge_distance_m?: number;
   actions: PossessionAction[];
   frames: Frame[];
+  video_url?: string;
+  video_id?: string;
+  video_start_sec?: number;
+  video_end_sec?: number;
 }
+
+export interface GameSession {
+  id: string;
+  team_account_id: string;
+  opponent_name: string;
+  youtube_url: string;
+  video_id: string;
+  date: string;
+}
+
+export type LiveViewportMode = 'youtube' | 'court' | 'split';
 
 export interface RosterPlayer {
   id: string;

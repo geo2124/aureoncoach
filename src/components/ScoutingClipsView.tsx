@@ -49,7 +49,10 @@ import {
 import { exportReadReactScoutPdf } from '../utils/pdfExport';
 import { exportPossessionMp4 } from '../utils/clipExport';
 import { useTheme } from '../context/ThemeContext';
+import { useBridge } from '../context/BridgeContext';
+import { formatVideoTimestamp, hasVideoTimestamp } from '../utils/youtube';
 import { FibaCourtSimulator } from './FibaCourtSimulator';
+import { FilmPlaylistModal } from './FilmPlaylistModal';
 
 interface ScoutingClipsViewProps {
   possessions: Possession[];
@@ -97,7 +100,14 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
   onSaveToPlaybook,
 }) => {
   const { theme, isLight } = useTheme();
+  const { requestClipDownload, downloadingClipId } = useBridge();
   const [subView, setSubView] = useState<'library' | 'actions' | 'hub'>('library');
+  const [filmPlaylist, setFilmPlaylist] = useState<{
+    title: string;
+    subtitle?: string;
+    clips: Possession[];
+    actionLabel?: string;
+  } | null>(null);
 
   // Multi-select filter chip state (Instant Clip Library)
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -210,6 +220,11 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
     selectedOutcomes,
   ]);
 
+  const filteredVideoClips = useMemo(
+    () => filteredClips.filter(hasVideoTimestamp),
+    [filteredClips]
+  );
+
   const safePlaylistIdx =
     filteredClips.length > 0 ? Math.min(playlistIndex, filteredClips.length - 1) : 0;
 
@@ -291,6 +306,20 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
       ? Math.min(actionClipIdx, activeActionRow.clips.length - 1)
       : 0;
   const activeActionClip = activeActionRow?.clips[safeActionClipIdx] ?? null;
+
+  const actionVideoClips = useMemo(() => {
+    if (!activeActionRow) return [];
+    const seen = new Set<string>();
+    const list: Possession[] = [];
+    for (const entry of activeActionRow.clips) {
+      const p = entry.possession;
+      if (hasVideoTimestamp(p) && !seen.has(p.id)) {
+        seen.add(p.id);
+        list.push(p);
+      }
+    }
+    return list;
+  }, [activeActionRow]);
 
   const advanceActionPlaylist = useCallback(() => {
     if (!activeActionRow || activeActionRow.clips.length === 0) return;
@@ -580,32 +609,51 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
             </div>
 
             <section className="xl:col-span-5 bg-white dark:bg-[#18191D] border border-slate-200 dark:border-white/[0.07] shadow-xs dark:shadow-none rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between gap-2">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-semibold text-slate-900 dark:text-white">
                   Matching Clips ({filteredClips.length})
                 </div>
-                <button
-                  type="button"
-                  onClick={togglePlayPlaylist}
-                  disabled={filteredClips.length === 0}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer ${
-                    isPlaylistPlaying
-                      ? 'bg-[#DC2626] dark:bg-[#EF4444] text-white hover:bg-[#b91c1c] dark:hover:bg-[#dc2626]'
-                      : 'bg-[#C59B27] dark:bg-[#D4AF37] text-[#0E0F12] hover:bg-[#B48A1E] dark:hover:bg-[#F3D06B]'
-                  }`}
-                >
-                  {isPlaylistPlaying ? (
-                    <>
-                      <Square className="w-3 h-3 fill-current" />
-                      Stop Playlist
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-3 h-3 fill-current" />
-                      Play Playlist
-                    </>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {filteredVideoClips.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPlaylistPlaying(false);
+                        setFilmPlaylist({
+                          title: `Film Playlist — ${filteredVideoClips.length} Clips`,
+                          subtitle: `${teamAccount.name} · Real YouTube timestamp playback`,
+                          clips: filteredVideoClips,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-[#10B981]/15 border border-[#059669]/35 dark:border-[#10B981]/35 text-[#059669] dark:text-[#10B981] hover:bg-[#059669] dark:hover:bg-[#10B981] hover:text-white dark:hover:text-[#0E0F12] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      Watch Film Playlist ({filteredVideoClips.length})
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={togglePlayPlaylist}
+                    disabled={filteredClips.length === 0}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer ${
+                      isPlaylistPlaying
+                        ? 'bg-[#DC2626] dark:bg-[#EF4444] text-white hover:bg-[#b91c1c] dark:hover:bg-[#dc2626]'
+                        : 'bg-[#C59B27] dark:bg-[#D4AF37] text-[#0E0F12] hover:bg-[#B48A1E] dark:hover:bg-[#F3D06B]'
+                    }`}
+                  >
+                    {isPlaylistPlaying ? (
+                      <>
+                        <Square className="w-3 h-3 fill-current" />
+                        Stop Playlist
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3 fill-current" />
+                        Play Playlist
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               {filteredClips.length === 0 ? (
@@ -670,6 +718,14 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
                                 )}
                               </button>
                               Q{p.period} {formatGameClock(p.game_clock_ms)}
+                              {hasVideoTimestamp(p) && (
+                                <span
+                                  title="Real YouTube clip timestamp"
+                                  className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-[#10B981]/15 border border-[#059669]/30 dark:border-[#10B981]/30 text-[9px] font-mono font-semibold text-[#059669] dark:text-[#10B981]"
+                                >
+                                  {formatVideoTimestamp(p.video_start_sec)}
+                                </span>
+                              )}
                             </td>
                             <td className="py-2.5 px-2 font-medium text-slate-900 dark:text-white whitespace-nowrap">
                               {formatSetLabel(p.detected_set)}
@@ -720,14 +776,34 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void handleExportRowClip(p);
+                                    if (hasVideoTimestamp(p)) {
+                                      void requestClipDownload(p, teamAccount.code);
+                                    } else {
+                                      void handleExportRowClip(p);
+                                    }
                                   }}
-                                  disabled={Boolean(exportingClipId)}
-                                  title="Connect Local Bridge for Raw Arena MP4"
+                                  disabled={
+                                    hasVideoTimestamp(p)
+                                      ? downloadingClipId === p.id
+                                      : Boolean(exportingClipId)
+                                  }
+                                  title={
+                                    hasVideoTimestamp(p)
+                                      ? 'Download Video MP4 (Local Bridge / yt-dlp command)'
+                                      : 'Download 2D Fallback MP4 (tag YouTube film in Live Game for raw video)'
+                                  }
                                   aria-label={`Download Video MP4 ${p.id}`}
-                                  className="p-1 rounded bg-slate-100 dark:bg-[#0E0F12] border border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-45 cursor-pointer"
+                                  className={`p-1 rounded border disabled:opacity-45 cursor-pointer ${
+                                    hasVideoTimestamp(p)
+                                      ? 'bg-emerald-50 dark:bg-[#10B981]/15 border-[#059669]/35 dark:border-[#10B981]/35 text-[#059669] dark:text-[#10B981] hover:bg-[#059669] dark:hover:bg-[#10B981] hover:text-white dark:hover:text-[#0E0F12]'
+                                      : 'bg-slate-100 dark:bg-[#0E0F12] border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white'
+                                  }`}
                                 >
-                                  <Video className="w-3 h-3" />
+                                  {downloadingClipId === p.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Video className="w-3 h-3" />
+                                  )}
                                 </button>
                                 {onOpenSaveToBin && (
                                   <button
@@ -897,7 +973,7 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
               </div>
 
               <section className="xl:col-span-5 bg-white dark:bg-[#18191D] border border-slate-200 dark:border-white/[0.07] shadow-xs dark:shadow-none rounded-xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between gap-2">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-white">
                       {activeActionRow.label} Action Playlist ({activeActionRow.clips.length})
@@ -906,34 +982,54 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
                       Across {activeActionRow.sets.map((s) => formatSetLabel(s)).join(', ')}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!isActionPlaylistPlaying) {
-                        setActionClipIdx(0);
-                        setIsActionPlaylistPlaying(true);
-                      } else {
-                        setIsActionPlaylistPlaying(false);
-                      }
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                      isActionPlaylistPlaying
-                        ? 'bg-[#DC2626] dark:bg-[#EF4444] text-white'
-                        : 'bg-[#C59B27] dark:bg-[#D4AF37] text-[#0E0F12] hover:bg-[#B48A1E] dark:hover:bg-[#F3D06B]'
-                    }`}
-                  >
-                    {isActionPlaylistPlaying ? (
-                      <>
-                        <Square className="w-3 h-3 fill-current" />
-                        Stop
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3 fill-current" />
-                        Watch All {activeActionRow.label} Actions
-                      </>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {actionVideoClips.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsActionPlaylistPlaying(false);
+                          setFilmPlaylist({
+                            title: `${activeActionRow.label} Actions — Film Playlist`,
+                            subtitle: `${actionVideoClips.length} YouTube-tagged clips across ${activeActionRow.distinctSetCount} sets`,
+                            clips: actionVideoClips,
+                            actionLabel: activeActionRow.label,
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-[#10B981]/15 border border-[#059669]/35 dark:border-[#10B981]/35 text-[#059669] dark:text-[#10B981] hover:bg-[#059669] dark:hover:bg-[#10B981] hover:text-white dark:hover:text-[#0E0F12] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        Watch Film Playlist ({actionVideoClips.length})
+                      </button>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isActionPlaylistPlaying) {
+                          setActionClipIdx(0);
+                          setIsActionPlaylistPlaying(true);
+                        } else {
+                          setIsActionPlaylistPlaying(false);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                        isActionPlaylistPlaying
+                          ? 'bg-[#DC2626] dark:bg-[#EF4444] text-white'
+                          : 'bg-[#C59B27] dark:bg-[#D4AF37] text-[#0E0F12] hover:bg-[#B48A1E] dark:hover:bg-[#F3D06B]'
+                      }`}
+                    >
+                      {isActionPlaylistPlaying ? (
+                        <>
+                          <Square className="w-3 h-3 fill-current" />
+                          Stop
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3 fill-current" />
+                          Watch All {activeActionRow.label} Actions
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="max-h-[420px] overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.04]">
@@ -1241,6 +1337,16 @@ export const ScoutingClipsView: React.FC<ScoutingClipsViewProps> = ({
           </div>
         </div>
       )}
+
+      <FilmPlaylistModal
+        isOpen={Boolean(filmPlaylist)}
+        onClose={() => setFilmPlaylist(null)}
+        title={filmPlaylist?.title ?? 'Film Playlist'}
+        subtitle={filmPlaylist?.subtitle}
+        clips={filmPlaylist?.clips ?? []}
+        teamAccount={teamAccount}
+        actionLabel={filmPlaylist?.actionLabel}
+      />
     </div>
   );
 };

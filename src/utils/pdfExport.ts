@@ -1181,3 +1181,236 @@ export function exportPracticePlanPdf({
   );
 }
 
+// 8. Shareable Player Portal — Personal Matchup Game Plan PDF (Mobile-Optimized Compact Sheet)
+export function exportPlayerPortalPdf({
+  teamAccount,
+  opponent,
+  player,
+  alerts,
+  clips,
+  positions,
+  binTitle,
+}: {
+  teamAccount: TeamAccount;
+  opponent: OpponentTeamProfile | null;
+  player: TeamPlayerProfile | null;
+  alerts: { label: string; detail: string; tone: 'red' | 'gold' | 'emerald' | 'blue' }[];
+  clips: Possession[];
+  positions: PositionDefinition[];
+  binTitle?: string | null;
+}): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const title = player
+    ? `Player Scout: #${player.number} ${player.name}`
+    : binTitle
+    ? `Film Packet: ${binTitle}`
+    : 'Matchup Game Plan';
+  const subtitle = opponent ? `vs. ${opponent.name} (${opponent.code})` : undefined;
+  let y = addBrandedHeader(doc, title, teamAccount, subtitle);
+
+  if (player) {
+    // Matchup Identity Card
+    const benchmarks = evaluatePlayerBenchmarks(player, positions);
+    doc.setFillColor(...PDF_SUBTLE_ROW);
+    doc.setDrawColor(...PDF_BORDER);
+    doc.setLineWidth(0.35);
+    doc.roundedRect(14, y, pageWidth - 28, 28, 2.5, 2.5, 'FD');
+
+    // Left Jersey Accent Badge
+    doc.setFillColor(...BRAND_CHARCOAL);
+    doc.roundedRect(19, y + 4.5, 19, 19, 2.5, 2.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(...BRAND_GOLD);
+    doc.text(`#${player.number}`, 28.5, y + 16.2, { align: 'center' });
+
+    // Player details
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(...BRAND_OBSIDIAN);
+    doc.text(player.name, 43, y + 10.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(75, 82, 95);
+    const totalInches = Math.round(player.heightCm / 2.54);
+    const imperial = `${Math.floor(totalInches / 12)}'${totalInches % 12}"`;
+    doc.text(
+      `${formatPlayerPosition(player)}  ·  ${player.heightCm} cm (${imperial})  ·  ${player.dominantHand} Hand${
+        opponent ? `  ·  ${opponent.name}` : ''
+      }`,
+      43,
+      y + 16.2
+    );
+
+    // Core Stat Line
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...BRAND_CHARCOAL);
+    doc.text(
+      `PPG ${player.stats.ppg.toFixed(1)}   |   FG ${player.stats.fgPct.toFixed(0)}%   |   3PT ${player.stats.threePct.toFixed(0)}%   |   FT ${player.stats.ftPct.toFixed(0)}%   |   AST ${player.stats.ast.toFixed(1)}   |   TOV ${player.stats.tov.toFixed(1)}`,
+      43,
+      y + 22.8
+    );
+
+    y += 35;
+
+    // Position-Weighted Matchup Alerts
+    y = drawSectionHeading(doc, 'Defensive Matchup Keys & Alerts', y);
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Directive', 'Scouting Key & Position-Weighted Read']],
+      body: alerts.map((a) => [a.label.toUpperCase(), a.detail]),
+      theme: 'plain',
+      styles: {
+        fontSize: 8.5,
+        cellPadding: { top: 3, right: 3, bottom: 3, left: 3 },
+        textColor: [30, 33, 40],
+        lineColor: PDF_BORDER,
+        lineWidth: { bottom: 0.2 },
+      },
+      headStyles: {
+        fillColor: BRAND_CHARCOAL,
+        textColor: [243, 208, 107],
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
+      alternateRowStyles: { fillColor: PDF_SUBTLE_ROW },
+      columnStyles: {
+        0: { cellWidth: 42, fontStyle: 'bold' },
+        1: { cellWidth: 'auto' },
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 0) {
+          const tone = alerts[data.row.index]?.tone;
+          if (tone === 'red') data.cell.styles.textColor = PDF_RED;
+          else if (tone === 'emerald') data.cell.styles.textColor = PDF_GREEN;
+          else if (tone === 'blue') data.cell.styles.textColor = [37, 99, 235];
+          else data.cell.styles.textColor = PDF_GOLD_TEXT;
+        }
+      },
+    });
+    y = getLastY(doc, y + 18) + 8;
+
+    // Position Benchmark Summary & Coach Note
+    if (benchmarks.length > 0) {
+      y = drawSectionHeading(doc, 'Position-Relative Benchmarks', y);
+      autoTable(doc, {
+        startY: y,
+        margin: { left: 14, right: 14 },
+        head: [['Metric', 'Value', 'Grade', 'Assessment']],
+        body: benchmarks.map((b) => [
+          b.metric,
+          b.valueDisplay,
+          b.label,
+          b.detail,
+        ]),
+        theme: 'plain',
+        styles: {
+          fontSize: 8,
+          cellPadding: { top: 2.5, right: 2.8, bottom: 2.5, left: 2.8 },
+          textColor: [30, 33, 40],
+          lineColor: PDF_BORDER,
+          lineWidth: { bottom: 0.2 },
+        },
+        headStyles: {
+          fillColor: BRAND_CHARCOAL,
+          textColor: [243, 208, 107],
+          fontStyle: 'bold',
+          fontSize: 7.6,
+        },
+        alternateRowStyles: { fillColor: PDF_SUBTLE_ROW },
+        columnStyles: {
+          0: { cellWidth: 20, fontStyle: 'bold' },
+          1: { cellWidth: 18, halign: 'right', fontStyle: 'bold' },
+          2: { cellWidth: 36, fontStyle: 'bold' },
+          3: { cellWidth: 'auto' },
+        },
+        didParseCell: (data) => {
+          if (data.section === 'body' && data.column.index === 2) {
+            const g = benchmarks[data.row.index]?.grade;
+            if (g === 'emerald') data.cell.styles.textColor = PDF_GREEN;
+            else if (g === 'red') data.cell.styles.textColor = PDF_RED;
+            else data.cell.styles.textColor = PDF_GOLD_TEXT;
+          }
+        },
+      });
+      y = getLastY(doc, y + 16) + 8;
+    }
+
+    if (player.scoutingNote) {
+      doc.setFillColor(255, 251, 235);
+      doc.setDrawColor(...BRAND_GOLD);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(14, y, pageWidth - 28, 16, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...PDF_GOLD_TEXT);
+      doc.text('COACH PRE-GAME NOTE', 18, y + 5.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.3);
+      doc.setTextColor(35, 38, 46);
+      const splitNote = doc.splitTextToSize(player.scoutingNote, pageWidth - 36);
+      doc.text(splitNote.slice(0, 2), 18, y + 10.8);
+      y += 23;
+    }
+  }
+
+  // Tagged Film Strip Table
+  y = drawSectionHeading(doc, `Tagged Film Strip (${clips.length} Clips)`, y);
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 14, right: 14 },
+    head: [['#', 'Clip / Clock', 'Set / Action', 'Coverage', 'Direction', 'Result']],
+    body: clips.map((c, idx) => {
+      const actionLabel = c.actions && c.actions.length > 0
+        ? c.actions.slice(0, 2).map((a) => a.type.replace(/_/g, ' ')).join(', ')
+        : '';
+      return [
+        String(idx + 1),
+        `${c.id}\nQ${c.period} ${formatGameClock(c.game_clock_ms)}`,
+        actionLabel
+          ? `${formatSetLabel(c.detected_set)}\n${actionLabel}`
+          : formatSetLabel(c.detected_set),
+        formatCoverageLabel(c.defensive_coverage),
+        c.drive_direction,
+        `${formatOutcomeLabel(c.outcome)}${c.points > 0 ? ` (+${c.points})` : ''}`,
+      ];
+    }),
+    theme: 'plain',
+    styles: {
+      fontSize: 7.8,
+      cellPadding: { top: 2.6, right: 2.4, bottom: 2.6, left: 2.4 },
+      textColor: [30, 33, 40],
+      lineColor: PDF_BORDER,
+      lineWidth: { bottom: 0.2 },
+    },
+    headStyles: {
+      fillColor: BRAND_CHARCOAL,
+      textColor: [243, 208, 107],
+      fontStyle: 'bold',
+      fontSize: 7.5,
+    },
+    alternateRowStyles: { fillColor: PDF_SUBTLE_ROW },
+    columnStyles: {
+      0: { cellWidth: 9, fontStyle: 'bold', halign: 'center' },
+      1: { cellWidth: 26, fontStyle: 'bold' },
+      2: { cellWidth: 46 },
+      3: { cellWidth: 26 },
+      4: { cellWidth: 22 },
+      5: { cellWidth: 'auto', fontStyle: 'bold' },
+    },
+  });
+
+  addBrandedFooter(doc, teamAccount);
+  const slug = player
+    ? `${player.number}_${sanitizeFilename(player.name)}`
+    : sanitizeFilename(binTitle ?? 'Matchup');
+  doc.save(
+    `${sanitizeFilename(teamAccount.code)}_Scout_${slug}_${new Date().toISOString().slice(0, 10)}.pdf`
+  );
+}
+
+

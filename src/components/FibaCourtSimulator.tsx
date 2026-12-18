@@ -68,6 +68,7 @@ interface FibaCourtSimulatorProps {
   possessionIndex?: number;
   totalPossessions?: number;
   canvasHeaderSlot?: React.ReactNode;
+  readOnly?: boolean;
 }
 
 type PlaybackSpeed = 0.5 | 1 | 2;
@@ -154,6 +155,7 @@ export const FibaCourtSimulator: React.FC<FibaCourtSimulatorProps> = ({
   possessionIndex,
   totalPossessions,
   canvasHeaderSlot,
+  readOnly = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -976,7 +978,8 @@ export const FibaCourtSimulator: React.FC<FibaCourtSimulatorProps> = ({
         </div>
       </div>
 
-      {/* Interactive Telestration Toggle Toolbar above Court Stage */}
+      {/* Interactive Telestration Toggle Toolbar above Court Stage (hidden in read-only Player Portal) */}
+      {!readOnly && (
       <div className="px-4 py-2 bg-slate-50 dark:bg-[#14151A] border-b border-slate-200 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -1067,6 +1070,7 @@ export const FibaCourtSimulator: React.FC<FibaCourtSimulatorProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* 28m x 15m FIBA Canvas Stage */}
       {canvasHeaderSlot}
@@ -1262,40 +1266,44 @@ export const FibaCourtSimulator: React.FC<FibaCourtSimulatorProps> = ({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => void handleDownload2dClip()}
-              disabled={isExporting}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-[#0E0F12] border border-[#B48A1E]/45 dark:border-[#D4AF37]/40 text-[#9A7214] dark:text-[#F3D06B] hover:bg-[#C59B27] dark:hover:bg-[#D4AF37] hover:text-[#0E0F12] disabled:opacity-55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {isExporting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Rendering Clip...
-                </>
-              ) : (
-                <>
-                  <Download className="w-3.5 h-3.5" />
-                  Download 2D Clip (.mp4)
-                </>
-              )}
-            </button>
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleDownload2dClip()}
+                  disabled={isExporting}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-[#0E0F12] border border-[#B48A1E]/45 dark:border-[#D4AF37]/40 text-[#9A7214] dark:text-[#F3D06B] hover:bg-[#C59B27] dark:hover:bg-[#D4AF37] hover:text-[#0E0F12] disabled:opacity-55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {isExporting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Rendering Clip...
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-3.5 h-3.5" />
+                      Download 2D Clip (.mp4)
+                    </>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={() => void handleDownload2dClip()}
-              disabled={isExporting}
-              title="Connect Local Bridge for Raw Arena MP4"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-[#0E0F12] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/25 disabled:opacity-55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Video className="w-3.5 h-3.5" />
-              Download Video MP4
-            </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDownload2dClip()}
+                  disabled={isExporting}
+                  title="Connect Local Bridge for Raw Arena MP4"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-[#0E0F12] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/25 disabled:opacity-55 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  Download Video MP4
+                </button>
 
-            {exportStatus && !isExporting && (
-              <span className="text-[11px] font-mono text-[#059669] dark:text-[#10B981] whitespace-nowrap">
-                {exportStatus}
-              </span>
+                {exportStatus && !isExporting && (
+                  <span className="text-[11px] font-mono text-[#059669] dark:text-[#10B981] whitespace-nowrap">
+                    {exportStatus}
+                  </span>
+                )}
+              </>
             )}
 
             {onPrevPossession && onNextPossession && (
