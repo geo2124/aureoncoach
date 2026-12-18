@@ -1,0 +1,8 @@
+{
+  "name": "Aureon Coach",
+  "description": "Multi-tenant B2B FIBA basketball analytics, tactical tracking, and visual scouting platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

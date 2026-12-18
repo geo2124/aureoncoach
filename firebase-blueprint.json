@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "Team": {
+      "title": "Team",
+      "description": "Multi-tenant coaching workspace representing a team tenant.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the head coach who owns this tenant workspace."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Team display name."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Short scoreboard team code (e.g. AUR)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the team workspace was initialized."
+        }
+      },
+      "required": ["ownerId", "name", "code", "createdAt"]
+    },
+    "LoggedPossession": {
+      "title": "LoggedPossession",
+      "description": "Compact bench-confirmed FIBA possession linked to a team tenant. Tracking trajectories are deterministically reconstructed from source_pos_id to respect document size quotas.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the coach who confirmed this possession."
+        },
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent tenant team ID."
+        },
+        "team_account_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Client basketball team workspace ID (e.g. team-lbn, team-dcp)."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Possession identifier (e.g. LIVE-046 or POS-002)."
+        },
+        "source_pos_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deterministic trajectory seed reference for replaying the 32-frame 2D FIBA court clip."
+        },
+        "period": {
+          "type": "number",
+          "description": "Game period (1-6)."
+        },
+        "game_clock_ms": {
+          "type": "number",
+          "description": "Remaining game clock in milliseconds."
+        },
+        "shot_clock_ms": {
+          "type": "number",
+          "description": "Remaining shot clock in milliseconds (0-24000)."
+        },
+        "offense_team": {
+          "type": "string",
+          "enum": ["OUR", "OPP"],
+          "description": "Team on offense."
+        },
+        "detected_set": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Confirmed offensive set name."
+        },
+        "ai_suggested_set": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "AI-suggested set or tactical counter label."
+        },
+        "defensive_coverage": {
+          "type": "string",
+          "enum": ["Hard_Hedge", "Drop", "Switch", "ICE", "Blitz"],
+          "description": "Confirmed defensive coverage tag."
+        },
+        "ball_handler_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Primary ball-handler identifier."
+        },
+        "drive_direction": {
+          "type": "string",
+          "enum": ["Left", "Right", "Middle", "None"],
+          "description": "Detected drive direction."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["Made_2PT", "Missed_2PT", "Made_3PT", "Missed_3PT", "Turnover", "Foul"],
+          "description": "Possession outcome."
+        },
+        "points": {
+          "type": "number",
+          "description": "Points scored on the possession (0-4)."
+        },
+        "hedge_distance_m": {
+          "type": "number",
+          "description": "Optional minimum measured hedge distance in meters."
+        },
+        "confidence_pct": {
+          "type": "number",
+          "description": "Optional AI auto-detection confidence percentage (0-100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of confirmation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "teamId",
+        "team_account_id",
+        "id",
+        "source_pos_id",
+        "period",
+        "game_clock_ms",
+        "shot_clock_ms",
+        "offense_team",
+        "detected_set",
+        "ai_suggested_set",
+        "defensive_coverage",
+        "ball_handler_id",
+        "drive_direction",
+        "outcome",
+        "points",
+        "createdAt"
+      ]
+    },
+    "ClipNote": {
+      "title": "ClipNote",
+      "description": "Coach bookmark and film note scoped to a possession within a team tenant.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teamId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "possessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookmarked": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "teamId", "possessionId", "bookmarked", "note", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Multi-tenant root workspace owned by the authenticated coach."
+    },
+    "/teams/{teamId}/possessions/{possessionId}": {
+      "schema": { "$ref": "#/entities/LoggedPossession" },
+      "description": "Bench-confirmed live possessions synced in real time to the owning team tenant."
+    },
+    "/teams/{teamId}/clipNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/ClipNote" },
+      "description": "Coach scouting film bookmarks and annotations scoped to the owning team tenant."
+    }
+  }
+}
