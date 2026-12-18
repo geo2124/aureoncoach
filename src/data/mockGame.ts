@@ -4,10 +4,22 @@ import {
   Frame,
   PlayerCoord,
   Possession,
+  PossessionAction,
   PossessionOutcome,
   RosterPlayer,
   TeamAccount,
 } from '../types/aureon';
+
+export const ACTION_CATALOG = [
+  'Zoom',
+  'Pin_Down',
+  'Ghost_Screen',
+  'Spain',
+  'Stagger',
+  'Flare',
+  'DHO',
+  'Empty_PnR',
+] as const;
 
 export const COURT_LENGTH_M = 28;
 export const COURT_WIDTH_M = 15;
@@ -733,6 +745,8 @@ function generatePossession(
     bp.defensive_coverage === 'Blitz' ||
     computedHedge <= 2.4;
 
+  const actions = buildPossessionActions(bp, index, frames[frames.length - 1]?.t_ms ?? 6200);
+
   return {
     id: `POS-${String(index + 1).padStart(3, '0')}`,
     team_account_id: teamAccountId,
@@ -748,8 +762,113 @@ function generatePossession(
     outcome: bp.outcome,
     points: bp.points,
     ...(includeHedge ? { hedge_distance_m: computedHedge } : {}),
+    actions,
     frames,
   };
+}
+
+function buildPossessionActions(
+  bp: PossessionBlueprint,
+  index: number,
+  totalMs: number
+): PossessionAction[] {
+  const clampT = (ms: number) => Math.max(0, Math.min(totalMs, Math.round(ms)));
+  const actions: PossessionAction[] = [];
+
+  if (bp.detected_set === 'Horns_Right') {
+    actions.push({
+      type: index % 2 === 0 ? 'Zoom' : 'Flare',
+      start_ms: clampT(totalMs * 0.14),
+      end_ms: clampT(totalMs * 0.44),
+      primary_player_id: bp.ball_handler_id,
+    });
+    actions.push({
+      type: index % 3 === 0 ? 'DHO' : 'Ghost_Screen',
+      start_ms: clampT(totalMs * 0.42),
+      end_ms: clampT(totalMs * 0.76),
+      primary_player_id: bp.ball_handler_id,
+    });
+    if (index % 2 === 1) {
+      actions.push({
+        type: 'Pin_Down',
+        start_ms: clampT(totalMs * 0.22),
+        end_ms: clampT(totalMs * 0.56),
+      });
+    }
+  } else if (bp.detected_set === 'Spain_PnR') {
+    actions.push({
+      type: 'Spain',
+      start_ms: clampT(totalMs * 0.24),
+      end_ms: clampT(totalMs * 0.72),
+      primary_player_id: bp.ball_handler_id,
+    });
+    actions.push({
+      type: index % 2 === 0 ? 'Zoom' : 'Stagger',
+      start_ms: clampT(totalMs * 0.1),
+      end_ms: clampT(totalMs * 0.36),
+      primary_player_id: bp.ball_handler_id,
+    });
+    if (index % 3 === 1) {
+      actions.push({
+        type: 'Flare',
+        start_ms: clampT(totalMs * 0.52),
+        end_ms: clampT(totalMs * 0.84),
+      });
+    }
+  } else if (bp.detected_set === 'Delay_Split') {
+    actions.push({
+      type: 'DHO',
+      start_ms: clampT(totalMs * 0.16),
+      end_ms: clampT(totalMs * 0.48),
+      primary_player_id: bp.ball_handler_id,
+    });
+    actions.push({
+      type: index % 2 === 0 ? 'Zoom' : 'Pin_Down',
+      start_ms: clampT(totalMs * 0.34),
+      end_ms: clampT(totalMs * 0.68),
+      primary_player_id: bp.ball_handler_id,
+    });
+    actions.push({
+      type: 'Stagger',
+      start_ms: clampT(totalMs * 0.54),
+      end_ms: clampT(totalMs * 0.85),
+    });
+  } else if (bp.detected_set === 'Empty_Corner') {
+    actions.push({
+      type: 'Empty_PnR',
+      start_ms: clampT(totalMs * 0.22),
+      end_ms: clampT(totalMs * 0.74),
+      primary_player_id: bp.ball_handler_id,
+    });
+    actions.push({
+      type: index % 2 === 0 ? 'Zoom' : 'Ghost_Screen',
+      start_ms: clampT(totalMs * 0.12),
+      end_ms: clampT(totalMs * 0.42),
+      primary_player_id: bp.ball_handler_id,
+    });
+    if (index % 3 === 0) {
+      actions.push({
+        type: 'Pin_Down',
+        start_ms: clampT(totalMs * 0.46),
+        end_ms: clampT(totalMs * 0.78),
+      });
+    }
+  } else {
+    // Transition shares recurring early drag / ghost / zoom actions
+    actions.push({
+      type: index % 2 === 0 ? 'Ghost_Screen' : 'Zoom',
+      start_ms: clampT(totalMs * 0.2),
+      end_ms: clampT(totalMs * 0.58),
+      primary_player_id: bp.ball_handler_id,
+    });
+    actions.push({
+      type: index % 3 === 0 ? 'DHO' : 'Flare',
+      start_ms: clampT(totalMs * 0.45),
+      end_ms: clampT(totalMs * 0.78),
+    });
+  }
+
+  return actions;
 }
 
 function hashSeed(str: string): number {

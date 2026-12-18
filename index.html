@@ -15,8 +15,22 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('aureon_coach_theme_v1');
+          if (t === 'light') {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.colorScheme = 'light';
+          } else {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#0E0F12] text-white antialiased selection:bg-[#D4AF37]/30 selection:text-[#F3D06B]">
+  <body class="bg-[#F4F5F7] text-[#0F172A] dark:bg-[#0E0F12] dark:text-white antialiased transition-colors duration-150 selection:bg-[#C59B27]/25 selection:text-[#0F172A] dark:selection:bg-[#D4AF37]/30 dark:selection:text-[#F3D06B]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -35,6 +35,25 @@ export interface TeamAccount {
   createdAt: string;
 }
 
+export interface PossessionAction {
+  type: string;
+  start_ms: number;
+  end_ms: number;
+  primary_player_id?: string;
+}
+
+export type TelestrationTool = 'none' | 'solid_arrow' | 'dashed_arrow' | 'screen_tbar' | 'spotlight';
+
+export interface TelestrationAnnotation {
+  id: string;
+  tool: Exclude<TelestrationTool, 'none'>;
+  x1: number; // FIBA court meters (0..28)
+  y1: number; // FIBA court meters (0..15)
+  x2: number; // FIBA court meters (0..28)
+  y2: number; // FIBA court meters (0..15)
+  color: string;
+}
+
 export interface Possession {
   id: string;
   team_account_id: string;
@@ -50,6 +69,7 @@ export interface Possession {
   outcome: PossessionOutcome;
   points: number;
   hedge_distance_m?: number;
+  actions: PossessionAction[];
   frames: Frame[];
 }
 
@@ -62,7 +82,142 @@ export interface RosterPlayer {
   scoutingTag: string;
 }
 
-export type NavTab = 'live' | 'practice' | 'formula' | 'scouting';
+export type NavTab = 'live' | 'practice' | 'formula' | 'scouting' | 'analytics' | 'teams' | 'repository';
+
+export type BasePositionArchetype = 'PG' | 'SG' | 'SF' | 'PF' | 'C';
+
+export type PlayerPosition = string;
+
+export interface PositionBenchmarkThresholds {
+  ftRedMax: number; // < this = Poor FT Target (Red)
+  ftEmeraldMin: number; // >= this = Reliable FT (Emerald)
+  threeRedMax: number; // < this = Non-Shooter / Go Under (Red)
+  threeEmeraldMin: number; // >= this = Stretch / Elite Threat (Emerald)
+  fgRedMax: number; // < this = Low Efficiency (Red)
+  fgEmeraldMin: number; // >= this = Efficient Finisher (Emerald)
+}
+
+export interface PositionDefinition {
+  id: string;
+  code: string; // e.g., 'PG', 'CG', 'PFW', 'S5'
+  name: string; // e.g., 'Point Guard', 'Combo Guard', 'Stretch 5'
+  baseArchetype: BasePositionArchetype;
+  isSystem?: boolean;
+  thresholds: PositionBenchmarkThresholds;
+}
+
+export type BenchmarkConfigMap = Record<BasePositionArchetype, PositionBenchmarkThresholds>;
+
+export type DominantHand = 'Right' | 'Left' | 'Ambidextrous';
+
+export type TacticalTag =
+  | 'Leftie'
+  | 'Elite Shooter'
+  | 'Non-Shooter'
+  | 'Bad Slasher'
+  | 'Poor FT'
+  | 'Switchable'
+  | 'Rim Protector'
+  | 'Foul Prone';
+
+export const ALL_TACTICAL_TAGS: TacticalTag[] = [
+  'Leftie',
+  'Elite Shooter',
+  'Non-Shooter',
+  'Bad Slasher',
+  'Poor FT',
+  'Switchable',
+  'Rim Protector',
+  'Foul Prone',
+];
+
+export interface PlayerStats {
+  ppg: number;
+  fgPct: number;
+  threePct: number;
+  ftPct: number;
+  ast: number;
+  tov: number;
+}
+
+export interface TeamPlayerProfile {
+  id: string;
+  team_account_id: string;
+  squadId: string; // 'CLIENT' or OpponentTeamProfile.id
+  linkedTrackingId?: string; // maps to mockGame player id (e.g., 'opp-8', 'our-4')
+  number: number;
+  name: string;
+  primaryPosition: PlayerPosition;
+  secondaryPosition?: PlayerPosition;
+  /** @deprecated Kept for backward compatibility with older saved localStorage records */
+  position?: PlayerPosition;
+  heightCm: number;
+  dominantHand: DominantHand;
+  photoDataUrl?: string;
+  stats: PlayerStats;
+  tags: TacticalTag[];
+  scoutingNote?: string;
+}
+
+export interface TendencyPlayLink {
+  id: string;
+  label: string;
+  category: 'ATO' | 'SLOB' | 'BLOB';
+  setFilter: string; // maps to detected_set (e.g. 'Horns_Right', 'Spain_PnR')
+  coverageFilter?: DefensiveCoverage;
+  note: string;
+}
+
+export interface HeadCoachProfile {
+  name: string;
+  photoDataUrl?: string;
+  systemStyle: string;
+  atoFavorites: TendencyPlayLink[];
+  slobBlobSets: TendencyPlayLink[];
+  fullCourtPressPct: number;
+  zoneVsManTriggers: string;
+  timeoutThreshold: string;
+  foulUpThreeRule: string;
+  endOfGameStyle: string;
+}
+
+export interface OpponentTeamProfile {
+  id: string;
+  team_account_id: string;
+  name: string;
+  code: string;
+  primaryColor: string;
+  city?: string;
+  headCoach: HeadCoachProfile;
+  createdAt: string;
+}
+
+export interface RepoFolder {
+  id: string;
+  team_account_id: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface RepoBin {
+  id: string;
+  team_account_id: string;
+  folder_id: string | null;
+  name: string;
+  createdAt: string;
+}
+
+export interface RepoClipItem {
+  id: string;
+  team_account_id: string;
+  bin_id: string;
+  possession_id: string;
+  note: string;
+  addedAt: string;
+  annotations?: TelestrationAnnotation[];
+  freezeTimeMs?: number;
+  diagramTitle?: string;
+}
 
 export interface ClipNote {
   possessionId: string;
@@ -103,4 +258,17 @@ export interface ExecutiveKpiResult {
   formulaExpression: string;
   isCustom?: boolean;
   customId?: string;
+}
+
+export interface PracticeFocusItem {
+  id: string;
+  team_account_id: string;
+  sourceType: 'formula_red' | 'broken_rule';
+  sourceKey: string;
+  title: string;
+  summary: string;
+  metricValue: string;
+  clipIds: string[]; // Top teaching clips (up to 3)
+  drillNote: string;
+  addedAt: string;
 }

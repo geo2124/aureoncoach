@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -8,17 +9,25 @@
   --color-obsidian: #0E0F12;
   --color-charcoal: #18191D;
   --color-charcoal-elevated: #1E2026;
+  --color-alabaster: #F4F5F7;
   --color-gold: #D4AF37;
   --color-gold-bright: #F3D06B;
+  --color-gold-burnished: #B48A1E;
   --color-emerald-pass: #10B981;
   --color-crimson-alert: #EF4444;
 }
 
 @layer base {
   html {
+    background-color: #F4F5F7;
+    color: #0F172A;
+    font-family: var(--font-sans);
+    color-scheme: light;
+  }
+
+  html.dark {
     background-color: #0E0F12;
     color: #FFFFFF;
-    font-family: var(--font-sans);
     color-scheme: dark;
   }
 
@@ -27,22 +36,35 @@
     text-wrap: balance;
   }
 
-  /* Custom subtle scrollbars for dark coaching panels */
+  /* Custom subtle scrollbars for light & dark coaching panels */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
 
   ::-webkit-scrollbar-track {
+    background: #F4F5F7;
+  }
+
+  html.dark ::-webkit-scrollbar-track {
     background: #0E0F12;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #2A2D35;
+    background: #CBD5E1;
     border-radius: 3px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
+    background: #94A3B8;
+  }
+
+  html.dark ::-webkit-scrollbar-thumb {
+    background: #2A2D35;
+    border-radius: 3px;
+  }
+
+  html.dark ::-webkit-scrollbar-thumb:hover {
     background: #3B3F4A;
   }
 }
@@ -62,6 +84,10 @@ input[type="range"].aureon-scrubber {
 input[type="range"].aureon-scrubber::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
+  background: #CBD5E1;
+}
+
+html.dark input[type="range"].aureon-scrubber::-webkit-slider-runnable-track {
   background: rgba(255, 255, 255, 0.14);
 }
 
@@ -71,11 +97,17 @@ input[type="range"].aureon-scrubber::-webkit-slider-thumb {
   height: 14px;
   width: 14px;
   border-radius: 9999px;
+  background: #B48A1E;
+  border: 2px solid #FFFFFF;
+  margin-top: -5px;
+  box-shadow: 0 0 0 1px rgba(180, 138, 30, 0.45);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark input[type="range"].aureon-scrubber::-webkit-slider-thumb {
   background: #F3D06B;
   border: 2px solid #0E0F12;
-  margin-top: -5px;
   box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.5);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 input[type="range"].aureon-scrubber::-webkit-slider-thumb:hover {
@@ -85,6 +117,10 @@ input[type="range"].aureon-scrubber::-webkit-slider-thumb:hover {
 input[type="range"].aureon-scrubber::-moz-range-track {
   height: 4px;
   border-radius: 2px;
+  background: #CBD5E1;
+}
+
+html.dark input[type="range"].aureon-scrubber::-moz-range-track {
   background: rgba(255, 255, 255, 0.14);
 }
 
@@ -92,6 +128,11 @@ input[type="range"].aureon-scrubber::-moz-range-thumb {
   height: 14px;
   width: 14px;
   border-radius: 9999px;
+  background: #B48A1E;
+  border: 2px solid #FFFFFF;
+}
+
+html.dark input[type="range"].aureon-scrubber::-moz-range-thumb {
   background: #F3D06B;
   border: 2px solid #0E0F12;
 }
